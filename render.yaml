@@ -1,0 +1,18 @@
+services:
+  - type: web
+    name: aureum-backend
+    runtime: python
+    rootDir: backend
+    buildCommand: pip install -r requirements.txt
+    startCommand: python -m uvicorn server:app --host 0.0.0.0 --port $PORT
+    envVars:
+      - key: GROQ_API_KEY
+        sync: false
+      - key: MODEL_NAME
+        value: llama-3.3-70b-versatile
+      - key: MONGO_URL
+        sync: false
+      - key: DB_NAME
+        value: aureum
+      - key: CORS_ORIGINS
+        value: https://your-frontend.vercel.app
