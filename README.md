@@ -1,5 +1,4 @@
 <<<<<<< HEAD
-<<<<<<< HEAD
 # Aureum · AI Stock Research Desk
 
 A premium AI-powered equity research terminal. Search any company to get a decision-grade analysis including bull/bear case, key ratios, red flags, management commentary, and a single AI score — synthesised by Groq LLM API from public financial research sources.
@@ -161,7 +160,3 @@ aureum/
 # aureum
 Aureum Research Desk — AI-powered equity research platform that generates decision-grade stock analysis, bull/bear cases, key ratios, red flags, sentiment signals, and portfolio insights in seconds.
 >>>>>>> d34f3bc25fb814e1ae302e330e0ecbdc8dc87a55
-=======
-# Aureum
-Real-time stock intelligence platform that lets users search any stock by name and instantly get the latest news, company insights, market updates, and relevant financial information in one place. Designed for faster research, smarter investing decisions, and a clean user experience.
->>>>>>> 9f371981bc7e434f6d6ebfe7d937a5d8baa8d1f8

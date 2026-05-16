@@ -123,7 +123,15 @@ export default function Analysis() {
 
       <div className="mt-10 mb-4">
         <div className="text-[10px] font-mono-ui tracking-[0.22em] text-[hsl(var(--ink-3))]">SECTION / 02</div>
-        <h2 className="font-display text-2xl mt-1 flex items-center gap-2"><BarChart3 size={14}/>Key financials</h2>
+        <div className="flex items-center gap-3 mt-1">
+          <h2 className="font-display text-2xl flex items-center gap-2"><BarChart3 size={14}/>Key financials</h2>
+          {d._data_source && d._data_source.includes("Yahoo Finance") && (
+            <span className="chip green text-[10px] tracking-[0.12em] font-mono-ui" title={d._data_source}>● LIVE</span>
+          )}
+          {d._data_source && !d._data_source.includes("Yahoo Finance") && (
+            <span className="chip text-[10px] tracking-[0.12em] font-mono-ui" title={d._data_source}>AI ESTIMATE</span>
+          )}
+        </div>
       </div>
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-7 gap-3" data-testid="ratios-grid">
         {[["P/E",ratios.pe],["ROE",ratios.roe],["ROCE",ratios.roce],["D/E",ratios.debt_to_equity],["Rev YoY",ratios.revenue_growth_yoy],["Margin",ratios.profit_margin],["Div Yld",ratios.dividend_yield]].map(([lbl,val])=>(
@@ -159,7 +167,9 @@ export default function Analysis() {
       </div>
 
       <div className="mt-14 text-[11px] font-mono-ui tracking-[0.14em] text-[hsl(var(--ink-3))] uppercase text-center">
-        Sources synthesised: Bloomberg · Reuters · Economic Times · Moneycontrol · Public filings
+        {d._data_source
+          ? <>Data · {d._data_source} · Narrative synthesised from public research</>          
+          : <>Sources synthesised: Bloomberg · Reuters · Economic Times · Moneycontrol · Public filings</>}
       </div>
     </div>
   );

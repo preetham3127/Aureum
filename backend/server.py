@@ -13,6 +13,7 @@ from typing import List, Optional
 from datetime import datetime, timezone
 
 from groq import AsyncGroq, APIError, RateLimitError, AuthenticationError
+import yfinance as yf
 
 ROOT_DIR = Path(__file__).parent
 load_dotenv(ROOT_DIR / '.env')
@@ -198,6 +199,157 @@ def _demo_evaluation(query: str) -> dict:
     }
 
 
+# ---------------------------------------------------------------------------
+# Live financial data via Yahoo Finance (yfinance)
+# ---------------------------------------------------------------------------
+
+def _fmt(val, pct=False, decimals=1):
+    """Format a numeric value for display. Returns None if val is missing."""
+    if val is None:
+        return None
+    try:
+        v = float(val)
+        if pct:
+            return f"{v * 100:.{decimals}f}%"
+        return f"{v:.{decimals}f}"
+    except (TypeError, ValueError):
+        return None
+
+
+def _fetch_live_ratios(ticker_symbol: str) -> dict:
+    """
+    Fetch live fundamental ratios from Yahoo Finance.
+    Returns a dict of ratio strings (or None for missing fields).
+    Falls back gracefully — never raises.
+    """
+    result = {
+        "pe": None,
+        "roe": None,
+        "roce": None,
+        "debt_to_equity": None,
+        "revenue_growth_yoy": None,
+        "profit_margin": None,
+        "dividend_yield": None,
+        "ticker_resolved": ticker_symbol,
+        "data_source": "Yahoo Finance (live)",
+    }
+    if not ticker_symbol:
+        return result
+    try:
+        t = yf.Ticker(ticker_symbol)
+        info = t.info or {}
+
+        # --- P/E (trailing preferred, forward as fallback) ---
+        pe_raw = info.get("trailingPE") or info.get("forwardPE")
+        if pe_raw:
+            result["pe"] = f"{float(pe_raw):.1f}x"
+
+        # --- ROE ---
+        roe_raw = info.get("returnOnEquity")
+        if roe_raw is not None:
+            result["roe"] = f"{float(roe_raw) * 100:.1f}%"
+
+        # --- Profit Margin ---
+        pm_raw = info.get("profitMargins")
+        if pm_raw is not None:
+            result["profit_margin"] = f"{float(pm_raw) * 100:.1f}%"
+
+        # --- Revenue Growth YoY ---
+        rev_raw = info.get("revenueGrowth")
+        if rev_raw is not None:
+            result["revenue_growth_yoy"] = f"{float(rev_raw) * 100:.1f}%"
+
+        # --- Dividend Yield ---
+        # trailingAnnualDividendYield is a true decimal (0.0044 = 0.44%)
+        # dividendYield from Yahoo is already a percentage figure (0.41 = 0.41%)
+        tady = info.get("trailingAnnualDividendYield")
+        dy_raw = info.get("dividendYield")
+        if tady is not None and float(tady) > 0:
+            result["dividend_yield"] = f"{float(tady) * 100:.2f}%"
+        elif dy_raw is not None and float(dy_raw) > 0:
+            # Already a percentage — display as-is
+            result["dividend_yield"] = f"{float(dy_raw):.2f}%"
+
+        # --- D/E ratio ---
+        de_raw = info.get("debtToEquity")
+        if de_raw is not None:
+            # Yahoo returns D/E * 100 for some tickers; normalise if > 20
+            de_val = float(de_raw)
+            if de_val > 20:
+                de_val = de_val / 100
+            result["debt_to_equity"] = f"{de_val:.2f}x"
+
+        # --- ROCE: calculate from financials if possible ---
+        try:
+            bs = t.balance_sheet
+            inc = t.income_stmt
+            if bs is not None and inc is not None and not bs.empty and not inc.empty:
+                # EBIT = Operating Income (most recent column)
+                ebit = None
+                for label in ["Operating Income", "EBIT", "Ebit"]:
+                    if label in inc.index:
+                        ebit = inc.loc[label].iloc[0]
+                        break
+
+                # Total Capital = Total Equity + Total Debt
+                total_equity = None
+                for label in ["Stockholders Equity", "Total Stockholder Equity",
+                               "Total Equity Gross Minority Interest", "Common Stock Equity"]:
+                    if label in bs.index:
+                        total_equity = bs.loc[label].iloc[0]
+                        break
+
+                total_debt = None
+                for label in ["Total Debt", "Long Term Debt", "Net Debt"]:
+                    if label in bs.index:
+                        total_debt = bs.loc[label].iloc[0]
+                        break
+
+                if ebit is not None and total_equity is not None:
+                    capital_employed = float(total_equity) + (float(total_debt) if total_debt is not None else 0)
+                    if capital_employed > 0:
+                        roce_val = float(ebit) / capital_employed * 100
+                        result["roce"] = f"{roce_val:.1f}%"
+        except Exception as e:
+            logger.debug(f"ROCE calculation failed for {ticker_symbol}: {e}")
+
+        logger.info(f"✓ Live ratios fetched for {ticker_symbol}: PE={result['pe']}, ROE={result['roe']}, ROCE={result['roce']}")
+    except Exception as e:
+        logger.warning(f"yfinance fetch failed for {ticker_symbol}: {e}")
+    return result
+
+
+async def _resolve_ticker(query: str, market: str) -> str:
+    """
+    Use the LLM to resolve a company name/query to a Yahoo Finance ticker symbol.
+    e.g. "Reliance Industries" -> "RELIANCE.NS"
+    Falls back to empty string on failure.
+    """
+    market_hint = ""
+    if market == "IN":
+        market_hint = "The company is Indian (NSE/BSE). Use .NS suffix for NSE tickers (e.g. RELIANCE.NS, HDFCBANK.NS)."
+    elif market == "US":
+        market_hint = "The company is US-listed. Use standard NYSE/NASDAQ tickers (e.g. AAPL, MSFT, NVDA)."
+    else:
+        market_hint = "Infer the market. Use .NS for Indian stocks on NSE, standard tickers for US stocks."
+
+    prompt = f"""Given this stock query: "{query}"
+{market_hint}
+Respond with ONLY the Yahoo Finance ticker symbol (e.g. RELIANCE.NS or AAPL). Nothing else, no explanation."""
+    try:
+        raw = await _call_ai(
+            "You are a financial data specialist. Your only job is to output a single Yahoo Finance ticker symbol.",
+            prompt,
+            retries=1,
+        )
+        ticker = raw.strip().split()[0].upper().strip('"\'.,')
+        logger.info(f"Resolved ticker for '{query}': {ticker}")
+        return ticker
+    except Exception as e:
+        logger.warning(f"Ticker resolution failed for '{query}': {e}")
+        return ""
+
+
 # ---------- LLM prompts ----------
 ANALYSIS_SYSTEM = """You are an elite equity research analyst for a premium AI research terminal.
 You produce sharp, decision-grade stock analyses synthesising public knowledge from Bloomberg,
@@ -206,7 +358,8 @@ Reuters, Economic Times and Moneycontrol style sources. You favour clarity over 
 RULES:
 - Always respond with valid JSON matching the exact schema requested. No prose outside JSON.
 - Be concise, structured, actionable. Each bullet <= 22 words.
-- Use numbers where helpful (ratios, growth %, debt). Mark estimates with "~".
+- Use the LIVE FINANCIAL DATA provided in the prompt — do NOT invent or override those numbers.
+- If live data is marked N/A, you may estimate with "~" prefix.
 - If the stock is ambiguous or unknown, set "confidence" low and say so in reasoning.
 - Never invent specific recent news dates. Talk in qualitative terms when uncertain.
 - ai_score must be an integer 0-100 reflecting risk-adjusted quality: 0-40 weak, 41-60 average, 61-80 strong, 81-100 exceptional."""
@@ -384,18 +537,48 @@ async def analyze(req: AnalyzeRequest):
     """Analyze a stock and return comprehensive research data."""
     try:
         logger.info(f"📊 Analyzing: {req.query} (market: {req.market})")
-        
+
         # Validate request
         query = req.query.strip()
         if not query:
             raise HTTPException(400, "query cannot be empty")
-        
+
         # Build the analysis data
         if DEMO_MODE:
             logger.info("Using DEMO MODE (mock data)")
             data = _demo_analysis(query)
         else:
             try:
+                # ── Step 1: resolve ticker symbol ──────────────────────────────
+                ticker_sym = await _resolve_ticker(query, req.market)
+
+                # ── Step 2: fetch live fundamentals from Yahoo Finance ─────────
+                live_ratios = {}
+                if ticker_sym:
+                    # Run in a thread pool executor to avoid blocking the event loop
+                    loop = asyncio.get_event_loop()
+                    live_ratios = await loop.run_in_executor(None, _fetch_live_ratios, ticker_sym)
+                    logger.info(f"Live ratios for {ticker_sym}: {live_ratios}")
+                else:
+                    logger.warning(f"Could not resolve ticker for '{query}', skipping live data fetch")
+
+                # ── Step 3: build grounded prompt ──────────────────────────────
+                def _r(key):
+                    """Return ratio value or 'N/A (estimate)'."""
+                    v = live_ratios.get(key)
+                    return v if v else "N/A (estimate with ~ prefix)"
+
+                live_data_block = f"""LIVE FINANCIAL DATA (Yahoo Finance, fetched now — use these exact values in the ratios field):
+  Ticker   : {live_ratios.get('ticker_resolved', ticker_sym or 'unknown')}
+  P/E      : {_r('pe')}
+  ROE      : {_r('roe')}
+  ROCE     : {_r('roce')}
+  D/E      : {_r('debt_to_equity')}
+  Rev YoY  : {_r('revenue_growth_yoy')}
+  Margin   : {_r('profit_margin')}
+  Div Yield: {_r('dividend_yield')}
+"""
+
                 market_hint = (
                     f"Market hint: {req.market}."
                     if req.market and req.market != "auto"
@@ -404,15 +587,44 @@ async def analyze(req: AnalyzeRequest):
                 prompt = f"""Analyse the stock: "{query}".
 {market_hint}
 
+{live_data_block}
 Return ONLY valid JSON matching this exact schema (no extra keys, no prose outside JSON):
 {ANALYSIS_SCHEMA}
 
-Keep bullets crisp. Use ~ prefix for approximate numbers. Infer best-available ticker."""
+IMPORTANT: Copy the LIVE FINANCIAL DATA values EXACTLY into the ratios fields.
+For any ratio marked 'N/A (estimate with ~ prefix)', use your knowledge with a ~ prefix.
+Keep bullets crisp. Use the resolved ticker above."""
 
                 raw = await _call_ai(ANALYSIS_SYSTEM, prompt)
                 data = _parse_json(raw)
-                logger.info(f"✓ Analysis completed for {query}")
-                
+
+                # ── Step 4: override ratios with live data (ground truth) ──────
+                # The LLM may still hallucinate ratios even when instructed.
+                # We forcefully override with yfinance values for any available field.
+                if live_ratios and "ratios" in data:
+                    ratio_map = {
+                        "pe": "pe",
+                        "roe": "roe",
+                        "roce": "roce",
+                        "debt_to_equity": "debt_to_equity",
+                        "revenue_growth_yoy": "revenue_growth_yoy",
+                        "profit_margin": "profit_margin",
+                        "dividend_yield": "dividend_yield",
+                    }
+                    for yf_key, schema_key in ratio_map.items():
+                        live_val = live_ratios.get(yf_key)
+                        if live_val:  # only override if we actually have a live value
+                            data["ratios"][schema_key] = live_val
+
+                # Attach data source metadata
+                data["_data_source"] = (
+                    f"Yahoo Finance live + Groq/{MODEL_NAME} narrative"
+                    if live_ratios.get("pe") or live_ratios.get("roe")
+                    else f"Groq/{MODEL_NAME} (live data unavailable for this ticker)"
+                )
+
+                logger.info(f"✓ Analysis completed for {query} (ticker: {ticker_sym})")
+
             except HTTPException as e:
                 # Re-raise HTTP exceptions (auth, rate limit, timeout, etc.)
                 logger.error(f"Groq API error: {e.detail}")
