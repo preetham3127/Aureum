@@ -1,162 +1,347 @@
-<<<<<<< HEAD
-# Aureum · AI Stock Research Desk
+# Aureum — AI Stock Research Desk
 
-A premium AI-powered equity research terminal. Search any company to get a decision-grade analysis including bull/bear case, key ratios, red flags, management commentary, and a single AI score — synthesised by Groq LLM API from public financial research sources.
+An AI-powered equity research platform that transforms stock queries into structured investment research. Analyse companies, explore financial fundamentals, understand potential risks and evaluate stocks against your portfolio.
 
-## ⚡ Quick Start
+## Overview
 
-### Automated Start (Recommended)
+Aureum is a full-stack AI stock research application designed to make equity research more accessible and structured.
 
-**Windows:**
-```bash
-start.bat
+Search for a company and receive an AI-generated research report containing its bull and bear cases, financial ratios, risk indicators, quarterly performance commentary and an AI-generated investment score.
+
+The platform combines financial data retrieved through Yahoo Finance with AI-generated analysis powered by the Groq API.
+
+## Features
+
+### 1. AI-Powered Stock Analysis
+- Search for companies by name or ticker.
+- Generate structured equity research reports.
+- Explore bull cases and bear cases.
+- Review management commentary and quarterly performance summaries.
+- Identify potential financial and business risks.
+
+### 2. Financial Fundamentals
+Displays key financial indicators, including:
+- Price-to-Earnings (P/E) ratio
+- Return on Equity (ROE)
+- Return on Capital Employed (ROCE)
+- Debt-to-Equity ratio
+- Revenue growth
+- Profit margin
+- Dividend yield
+
+Available financial data is retrieved through Yahoo Finance using `yfinance`. Missing values may be estimated by the AI and should be treated accordingly.
+
+### 3. AI Score & Investment Verdict
+- AI-generated score from 0–100.
+- Score reasoning and confidence level.
+- Investment verdict: BUY, ACCUMULATE, HOLD or AVOID.
+
+### 4. Portfolio Management
+- Add and manage stock holdings.
+- Track quantity and average purchase price.
+- Evaluate potential stocks against existing holdings.
+- Receive AI-generated portfolio impact assessments.
+
+### 5. Research History
+- View recently generated stock analyses.
+- Retrieve previous research reports.
+- MongoDB persistence when a database connection is available.
+
+### 6. Demo Mode
+Aureum can run without a Groq API key using mock analysis responses, making it possible to explore the interface without configuring AI access.
+
+---
+
+## Technology Stack
+
+| Layer | Technologies |
+|---|---|
+| Frontend | React, JavaScript, HTML, CSS |
+| Build Tool | Vite |
+| Styling | Tailwind CSS |
+| UI & Animations | Framer Motion, Lucide React |
+| Backend | Python, FastAPI |
+| AI Integration | Groq API |
+| Financial Data | Yahoo Finance (`yfinance`) |
+| Database | MongoDB, Motor |
+| API Communication | Axios, REST API |
+| Deployment | Vercel, Render |
+
+## Architecture
+
+Aureum follows a frontend-backend architecture.
+
+```text
+                USER
+                  |
+                  v
+          REACT FRONTEND
+             (Vite)
+                  |
+                  v
+             REST API
+                  |
+                  v
+          FASTAPI BACKEND
+             /       \
+            /         \
+           v           v
+       GROQ API    YAHOO FINANCE
+       (AI Analysis) (Financial Data)
+            \         /
+             \       /
+              v     v
+           RESEARCH REPORT
+                  |
+                  v
+          PORTFOLIO / HISTORY
+                  |
+                  v
+               MONGODB
+          (Optional Persistence)
 ```
 
-**Linux/Mac:**
+## Getting Started
+
+Follow these instructions to run Aureum locally.
+
+### Prerequisites
+
+- Node.js 18 or later
+- Python 3.10 or later
+- pip
+- Git
+- A Groq API key for live AI analysis
+- MongoDB (optional)
+
+### 1. Clone the repository
+
 ```bash
-bash start.sh
+git clone https://github.com/preetham3127/Aureum.git
+cd Aureum
 ```
 
-This will start both services:
-- Frontend: http://localhost:5173
-- Backend: http://localhost:8001
+### 2. Configure the backend
 
-### Manual Start
+Navigate to the backend directory:
 
-**Terminal 1 - Backend:**
 ```bash
 cd backend
-pip install -r requirements.txt
-python -m uvicorn server:app --reload --port 8001
 ```
 
-**Terminal 2 - Frontend:**
+Create a Python virtual environment:
+
+**Windows PowerShell:**
+
+```powershell
+python -m venv venv
+.\venv\Scripts\Activate.ps1
+```
+
+**Linux / macOS:**
+
 ```bash
-npm install
-npm run dev
-# Opens at http://localhost:5173
+python3 -m venv venv
+source venv/bin/activate
 ```
 
-### 3. Setup Backend API Key (Free)
+Install dependencies:
 
-Get a **FREE** Groq API Key:
-1. Go to: https://console.groq.com
-2. Sign up (free tier: 14,400 requests/day)
-3. Create an API key
-4. Add to `backend/.env`:
-   ```
-   GROQ_API_KEY=your_key_here
-   ```
-
-To run without an API key, set `GROQ_API_KEY=` (empty) for DEMO MODE with mock data.
-
-## 🔧 Environment Setup
-
-**Frontend** (root `.env`):
-```env
-# Leave empty to use Vite proxy → http://localhost:8001
-VITE_BACKEND_URL=
+```bash
+pip install -r requirements.txt
 ```
 
-**Backend** (`backend/.env`):
+Create your backend environment file:
+
+```bash
+cp .env.example .env
+```
+
+On Windows PowerShell, use:
+
+```powershell
+Copy-Item .env.example .env
+```
+
+Configure the environment variables in `backend/.env`:
+
 ```env
-GROQ_API_KEY=your_key_here               # Get free key at https://console.groq.com
-MODEL_NAME=llama-3.3-70b-versatile        # Free Groq models
-MONGO_URL=mongodb://localhost:27017       # Optional persistence
+GROQ_API_KEY=your_groq_api_key
+MODEL_NAME=openai/gpt-oss-120b
+MONGO_URL=mongodb://localhost:27017
 DB_NAME=aureum
 CORS_ORIGINS=http://localhost:5173
 ```
 
-##  🐛 Error Fixes Applied
+Get your API key from the [Groq Console](https://console.groq.com/).
 
-The app now handles all error scenarios gracefully:
+MongoDB is optional. When unavailable, Aureum falls back to in-memory storage.
 
-✅ **Comprehensive Error Handling**
-- Specific error messages for auth, rate limits, timeouts, network issues
-- Retry logic with exponential backoff
-- 60-second timeout protection
-- Validation on all inputs
+### 3. Start the backend
 
-✅ **Enhanced Logging**
-- DEBUG level logging for troubleshooting
-- Clear success/failure indicators
-- Backend logs show exactly what went wrong
+From the `backend` directory:
 
-✅ **User-Friendly Messages**
-- "API key issue. Contact support." (instead of generic 500)
-- "Please wait a moment and try again." (for rate limits)
-- "Make sure backend is running on port 8001" (for network errors)
-
-✅ **Demo Mode Fallback**
-- Leave GROQ_API_KEY empty to use demo data
-- Perfect for UI testing without API key
-- Clear indication that it's demo mode
-
-See [FIXES_APPLIED.md](FIXES_APPLIED.md) for detailed technical changes.
-
-## 🆘 Troubleshooting
-
-**"Analysis failed. Try again." when clicking Analyse?**
-
-1. Check backend terminal for the actual error
-2. See [DEBUG_GUIDE.md](DEBUG_GUIDE.md) for solutions
-
-**Backend won't start?**
 ```bash
-# Make sure port 8001 is available
-# Kill any process on that port and try again
-python -m uvicorn server:app --reload --port 8001
+python -m uvicorn server:app --reload --host 0.0.0.0 --port 8001
 ```
 
-**CORS error?**
-- Make sure backend has correct CORS_ORIGINS in `.env`
-- Default is `http://localhost:5173` (Vite dev server)
+Backend API:
 
-**Need to reset?**
+```text
+http://localhost:8001
+```
+
+Interactive API documentation:
+
+```text
+http://localhost:8001/docs
+```
+
+### 4. Configure and start the frontend
+
+Open another terminal and navigate to the project root.
+
+Install dependencies:
+
 ```bash
-# Kill all services and restart
-pkill -f "uvicorn"      # or Task Manager on Windows
-pkill -f "vite"
+npm install
+```
+
+Create the frontend environment file:
+
+```bash
+cp .env.example .env
+```
+
+On Windows PowerShell:
+
+```powershell
+Copy-Item .env.example .env
+```
+
+For local development, leave `VITE_BACKEND_URL` empty to use the Vite development proxy.
+
+Start the frontend:
+
+```bash
 npm run dev
-cd backend && python -m uvicorn server:app --reload --port 8001
 ```
+
+Open Aureum:
+
+```text
+http://localhost:5173
+```
+
+Keep both the frontend and backend terminals running.
+
+---
+
+## API Endpoints
+
+The FastAPI backend exposes the following endpoints:
+
+| Method | Endpoint | Description |
+|---|---|---|
+| GET | `/api/` | Backend health and configuration status |
+| POST | `/api/analyze` | Generate stock analysis |
+| GET | `/api/analyses/recent` | Retrieve recent analyses |
+| GET | `/api/analysis/{analysis_id}` | Retrieve a specific analysis |
+| GET | `/api/portfolio/holdings` | Retrieve portfolio holdings |
+| POST | `/api/portfolio/holdings` | Add a portfolio holding |
+| DELETE | `/api/portfolio/holdings/{holding_id}` | Delete a holding |
+| POST | `/api/portfolio/evaluate` | Evaluate a stock against the portfolio |
+
+Interactive API documentation is available at `/docs` when the backend is running.
+
+---
+
+## Production Build
+
+To generate an optimized frontend production build:
+
+```bash
+npm run build
+```
+
+To preview the production build locally:
+
+```bash
+npm run preview
+```
+
+The generated frontend files are placed in the `dist/` directory.
+
+## Deployment
+
+Aureum includes deployment configuration for:
+
+**Frontend — Vercel**
+- Connect the GitHub repository.
+- Framework: Vite.
+- Build command: `npm run build`.
+- Output directory: `dist`.
+- Configure `VITE_BACKEND_URL` with the deployed backend URL.
+
+**Backend — Render**
+- Connect the GitHub repository.
+- Root directory: `backend`.
+- Runtime: Python.
+- Build command: `pip install -r requirements.txt`.
+- Start command:
+
+```bash
+python -m uvicorn server:app --host 0.0.0.0 --port $PORT
+```
+
+Configure the backend environment variables in Render, including `GROQ_API_KEY`, `MODEL_NAME`, `MONGO_URL`, `DB_NAME` and `CORS_ORIGINS`.
+
+The repository includes a `render.yaml` configuration file.
+
+---
 
 ## Project Structure
 
-```
-aureum/
-├── src/
-│   ├── main.jsx              # React entry
-│   ├── App.jsx               # Router setup
-│   ├── index.css             # Design tokens + global styles (Tailwind)
-│   ├── lib/api.js            # Axios API client
-│   ├── components/
-│   │   ├── Layout.jsx        # Header + Nav + Footer
-│   │   └── ScoreRing.jsx     # Animated SVG score ring
-│   └── pages/
-│       ├── Search.jsx        # Home / search + recent analyses
-│       ├── Analysis.jsx      # Full stock research note
-│       ├── Portfolio.jsx     # Holdings manager + AI evaluation
-│       └── Settings.jsx      # Model / storage / disclaimer info
+```text
+Aureum/
+│
 ├── backend/
-│   ├── server.py             # FastAPI application
+│   ├── server.py
 │   ├── requirements.txt
 │   └── .env.example
-├── public/favicon.svg
+│
+├── public/
+│   └── favicon.svg
+│
+├── src/
+│   ├── components/
+│   ├── pages/
+│   └── ...
+│
+├── .env.example
+├── .gitignore
 ├── index.html
-├── vite.config.js
-├── tailwind.config.js
-└── package.json
+├── package.json
+├── package-lock.json
+├── render.yaml
+├── vercel.json
+└── vite.config.js
 ```
 
-## Features
+## Disclaimer
 
-- **AI Analysis** — Bull/bear case, financial ratios, red flags, quarterly signal, management commentary, shareholding trends
-- **AI Score** — 0–100 risk-adjusted quality score with reasoning
-- **Verdict** — BUY / ACCUMULATE / HOLD / AVOID
-- **Portfolio** — Track holdings and get AI evaluation of any stock against your book
-- **Recent** — Auto-saved analyses persist via MongoDB
-=======
-# aureum
-Aureum Research Desk — AI-powered equity research platform that generates decision-grade stock analysis, bull/bear cases, key ratios, red flags, sentiment signals, and portfolio insights in seconds.
->>>>>>> d34f3bc25fb814e1ae302e330e0ecbdc8dc87a55
+Aureum is an educational and informational stock research tool. Its AI-generated scores, analysis and investment verdicts are not financial advice or guarantees of future performance.
+
+Financial information may be delayed, incomplete or unavailable. Always independently verify financial data and conduct your own research before making investment decisions.
+
+---
+
+## Author
+
+**Preetham Ghorpade**
+
+GitHub: [@preetham3127](https://github.com/preetham3127)
+
+Project: [Aureum — AI Stock Research Desk](https://github.com/preetham3127/Aureum)
+
+---
