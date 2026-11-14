@@ -19,7 +19,7 @@ ROOT_DIR = Path(__file__).parent
 load_dotenv(ROOT_DIR / '.env')
 
 GROQ_API_KEY = os.environ.get('GROQ_API_KEY', '').strip()
-MODEL_NAME = os.environ.get('MODEL_NAME', 'llama-3.3-70b-versatile')
+MODEL_NAME = os.environ.get('MODEL_NAME', 'openai/gpt-oss-120b')
 
 app = FastAPI(title="Aureum AI Stock Research Desk")
 api_router = APIRouter(prefix="/api")
